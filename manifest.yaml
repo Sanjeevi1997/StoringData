@@ -8,8 +8,8 @@ metadata:
     app: sample-app
     version: "1.0.0"
   annotations:
-    build.version: "1.0.0"
-    build.number: "43"
+    build.version: "1.0.1"
+    build.number: "44"
     build.date: "2026-03-21"
 spec:
   replicas: 2
