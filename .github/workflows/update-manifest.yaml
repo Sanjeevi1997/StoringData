@@ -113,7 +113,6 @@ jobs:
           This PR was automatically created by the manifest update workflow.
           
           ✅ Please review and merge if approved." \
-            --label "automated,manifest-update" \
             --base main \
             --head "$BRANCH_NAME"
 
