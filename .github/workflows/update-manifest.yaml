@@ -78,6 +78,7 @@ jobs:
       - name: Create Pull Request
         env:
           GITHUB_TOKEN: ${{ secrets.MANIFEST_UPDATE_TOKEN }}
+          GH_TOKEN: ${{ secrets.MANIFEST_UPDATE_TOKEN }}
         run: |
           # Configure git
           git config user.name "github-actions[bot]"
@@ -115,3 +116,12 @@ jobs:
           echo "🎉 Workflow completed successfully!"
           echo "PR created for: ${{ inputs.annotation_key }}"
           echo "Check your repository for the Pull Request"
+
+      - name: Cleanup - Delete remote branch
+        if: always()
+        env:
+          GH_TOKEN: ${{ secrets.MANIFEST_UPDATE_TOKEN }}
+        run: |
+          BRANCH_NAME="chore/update-${{ inputs.annotation_key }}-${{ inputs.annotation_value }}"
+          echo "🧹 Deleting remote branch: $BRANCH_NAME"
+          git push origin --delete "$BRANCH_NAME" || echo "Branch not found or already deleted, skipping."
