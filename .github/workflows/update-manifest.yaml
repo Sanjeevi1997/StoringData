@@ -84,16 +84,23 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
           
-          # Create branch
-          BRANCH_NAME="chore/update-${{ inputs.annotation_key }}-${{ inputs.annotation_value }}"
+          # Create branch with auto-versioning if name already exists
+          BASE_BRANCH="chore/update-${{ inputs.annotation_key }}-${{ inputs.annotation_value }}"
+          BRANCH_NAME="$BASE_BRANCH"
+          COUNTER=1
+          while git ls-remote --exit-code --heads origin "$BRANCH_NAME" > /dev/null 2>&1; do
+            BRANCH_NAME="${BASE_BRANCH}-v${COUNTER}"
+            COUNTER=$((COUNTER + 1))
+          done
+          echo "Using branch name: $BRANCH_NAME"
           git checkout -b "$BRANCH_NAME"
-          
+
           # Stage and commit changes
           git add ${{ inputs.manifest_file }}
           git commit -m "chore: update ${{ inputs.annotation_key }} to ${{ inputs.annotation_value }}"
-          
-          # Push branch (force to overwrite if branch already exists from a previous run)
-          git push origin "$BRANCH_NAME" --force
+
+          # Push branch
+          git push origin "$BRANCH_NAME"
           
           # Create PR
           gh pr create \
@@ -117,11 +124,3 @@ jobs:
           echo "PR created for: ${{ inputs.annotation_key }}"
           echo "Check your repository for the Pull Request"
 
-      - name: Cleanup - Delete remote branch
-        if: always()
-        env:
-          GH_TOKEN: ${{ secrets.MANIFEST_UPDATE_TOKEN }}
-        run: |
-          BRANCH_NAME="chore/update-${{ inputs.annotation_key }}-${{ inputs.annotation_value }}"
-          echo "🧹 Deleting remote branch: $BRANCH_NAME"
-          git push origin --delete "$BRANCH_NAME" || echo "Branch not found or already deleted, skipping."
