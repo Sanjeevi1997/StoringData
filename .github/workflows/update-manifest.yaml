@@ -1,0 +1,114 @@
+name: Update Manifest Annotations
+
+on:
+  workflow_dispatch:
+    inputs:
+      annotation_key:
+        description: 'Which annotation to update? (build.version, build.number, build.date)'
+        required: true
+        type: choice
+        options:
+          - build.version
+          - build.number
+          - build.date
+      annotation_value:
+        description: 'New value for the annotation'
+        required: true
+        type: string
+      manifest_file:
+        description: 'Manifest file to update (default: manifest.yaml)'
+        required: false
+        type: string
+        default: 'manifest.yaml'
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  update-manifest:
+    runs-on: ubuntu-latest
+    
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v3
+
+      - name: Validate inputs
+        run: |
+          echo "🔍 Validating inputs..."
+          echo "Annotation Key: ${{ inputs.annotation_key }}"
+          echo "Annotation Value: ${{ inputs.annotation_value }}"
+          echo "Manifest File: ${{ inputs.manifest_file }}"
+          
+          # Validate annotation key
+          if ! echo "${{ inputs.annotation_key }}" | grep -E "^(build\.version|build\.number|build\.date)$"; then
+            echo "❌ Invalid annotation key"
+            exit 1
+          fi
+          
+          # Validate manifest file exists
+          if [ ! -f "${{ inputs.manifest_file }}" ]; then
+            echo "❌ File not found: ${{ inputs.manifest_file }}"
+            exit 1
+          fi
+          
+          echo "✅ Validation passed"
+
+      - name: Update manifest annotation
+        run: |
+          echo "📝 Updating ${{ inputs.annotation_key }} in ${{ inputs.manifest_file }}"
+          
+          # Use sed to update the annotation
+          # This handles the YAML format properly
+          sed -i "s/${{ inputs.annotation_key }}: \"[^\"]*\"/${{ inputs.annotation_key }}: \"${{ inputs.annotation_value }}\"/g" ${{ inputs.manifest_file }}
+          
+          echo "✅ Annotation updated"
+
+      - name: Show changes
+        run: |
+          echo "📊 Changes made:"
+          echo "─────────────────────────────"
+          # Show the Deployment section with annotations
+          grep -A 3 "annotations:" ${{ inputs.manifest_file }} | head -10
+          echo "─────────────────────────────"
+
+      - name: Create Pull Request
+        env:
+          GITHUB_TOKEN: ${{ secrets.MANIFEST_UPDATE_TOKEN }}
+        run: |
+          # Configure git
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          
+          # Create branch
+          BRANCH_NAME="chore/update-${{ inputs.annotation_key }}-${{ inputs.annotation_value }}"
+          git checkout -b "$BRANCH_NAME"
+          
+          # Stage and commit changes
+          git add ${{ inputs.manifest_file }}
+          git commit -m "chore: update ${{ inputs.annotation_key }} to ${{ inputs.annotation_value }}"
+          
+          # Push branch
+          git push origin "$BRANCH_NAME"
+          
+          # Create PR
+          gh pr create \
+            --title "📋 Update manifest: ${{ inputs.annotation_key }} = ${{ inputs.annotation_value }}" \
+            --body "**Automated Manifest Update**
+          
+          **Annotation:** \`${{ inputs.annotation_key }}\`
+          **New Value:** \`${{ inputs.annotation_value }}\`
+          **File:** \`${{ inputs.manifest_file }}\`
+          
+          This PR was automatically created by the manifest update workflow.
+          
+          ✅ Please review and merge if approved." \
+            --label "automated,manifest-update" \
+            --base main \
+            --head "$BRANCH_NAME"
+
+      - name: Success
+        run: |
+          echo "🎉 Workflow completed successfully!"
+          echo "PR created for: ${{ inputs.annotation_key }}"
+          echo "Check your repository for the Pull Request"
