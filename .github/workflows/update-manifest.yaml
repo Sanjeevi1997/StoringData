@@ -171,9 +171,18 @@ jobs:
             local NEW_DATE=$4
 
             echo "📝 Updating $FILE..."
-            [ -n "$NEW_VER" ]  && sed -i "s/build\.version: \"[^\"]*\"/build.version: \"$NEW_VER\"/g"   "$FILE" && echo "  ✅ build.version → $NEW_VER"
-            [ -n "$NEW_NUM" ]  && sed -i "s/build\.number: \"[^\"]*\"/build.number: \"$NEW_NUM\"/g"     "$FILE" && echo "  ✅ build.number  → $NEW_NUM"
-            [ -n "$NEW_DATE" ] && sed -i "s/build\.date: \"[^\"]*\"/build.date: \"$NEW_DATE\"/g"        "$FILE" && echo "  ✅ build.date    → $NEW_DATE"
+            if [ -n "$NEW_VER" ]; then
+              sed -i "s/build\.version: \"[^\"]*\"/build.version: \"$NEW_VER\"/g" "$FILE"
+              echo "  ✅ build.version → $NEW_VER"
+            fi
+            if [ -n "$NEW_NUM" ]; then
+              sed -i "s/build\.number: \"[^\"]*\"/build.number: \"$NEW_NUM\"/g" "$FILE"
+              echo "  ✅ build.number  → $NEW_NUM"
+            fi
+            if [ -n "$NEW_DATE" ]; then
+              sed -i "s/build\.date: \"[^\"]*\"/build.date: \"$NEW_DATE\"/g" "$FILE"
+              echo "  ✅ build.date    → $NEW_DATE"
+            fi
           }
 
           [ "${{ inputs.file_manifest }}" == "true" ] && update_file \
