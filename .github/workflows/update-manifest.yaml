@@ -15,11 +15,16 @@ on:
         description: 'New build.date in YYYY-MM-DD format (leave empty to skip)'
         required: false
         type: string
-      manifest_files:
-        description: 'Manifest files to update, comma-separated (e.g. manifest.yaml,prod/manifest.yaml)'
-        required: false
-        type: string
-        default: 'manifest.yaml'
+      manifest_file:
+        description: 'Select the manifest file to update'
+        required: true
+        type: choice
+        options:
+          - manifest.yaml
+          - manifest_SIT.yaml
+          # Add new manifest files below as they are created
+          # - manifest_UAT.yaml
+          # - manifest_PROD.yaml
       commit_message:
         description: 'Commit message for this update (required)'
         required: true
@@ -46,85 +51,59 @@ jobs:
 
       - name: Validate inputs
         run: |
-          # At least one annotation must be provided
           if [ -z "${{ inputs.build_version }}" ] && [ -z "${{ inputs.build_number }}" ] && [ -z "${{ inputs.build_date }}" ]; then
             echo "❌ At least one of build_version, build_number, or build_date must be provided"
             exit 1
           fi
 
-          # Validate each manifest file exists
-          IFS=',' read -ra FILES <<< "${{ inputs.manifest_files }}"
-          for FILE in "${FILES[@]}"; do
-            FILE=$(echo "$FILE" | xargs)  # trim whitespace
-            if [ ! -f "$FILE" ]; then
-              echo "❌ File not found: $FILE"
-              exit 1
-            fi
-          done
+          if [ ! -f "${{ inputs.manifest_file }}" ]; then
+            echo "❌ File not found: ${{ inputs.manifest_file }}"
+            exit 1
+          fi
 
           echo "✅ Validation passed"
 
       - name: Show existing values
         run: |
-          echo "📋 Current annotation values:"
+          echo "📋 Current values in ${{ inputs.manifest_file }}:"
           echo "════════════════════════════════════"
-          IFS=',' read -ra FILES <<< "${{ inputs.manifest_files }}"
-          for FILE in "${FILES[@]}"; do
-            FILE=$(echo "$FILE" | xargs)
-            echo ""
-            echo "📄 File: $FILE"
-            echo "──────────────────────────────────"
-            echo -n "  build.version : "
-            grep -oP 'build\.version:\s*"\K[^"]+' "$FILE" || echo "(not found)"
-            echo -n "  build.number  : "
-            grep -oP 'build\.number:\s*"\K[^"]+' "$FILE" || echo "(not found)"
-            echo -n "  build.date    : "
-            grep -oP 'build\.date:\s*"\K[^"]+' "$FILE" || echo "(not found)"
-          done
-          echo ""
+          echo -n "  build.version : "
+          grep -oP 'build\.version:\s*"\K[^"]+' "${{ inputs.manifest_file }}" || echo "(not found)"
+          echo -n "  build.number  : "
+          grep -oP 'build\.number:\s*"\K[^"]+' "${{ inputs.manifest_file }}" || echo "(not found)"
+          echo -n "  build.date    : "
+          grep -oP 'build\.date:\s*"\K[^"]+' "${{ inputs.manifest_file }}" || echo "(not found)"
           echo "════════════════════════════════════"
 
       - name: Update manifest annotations
         run: |
-          IFS=',' read -ra FILES <<< "${{ inputs.manifest_files }}"
-          for FILE in "${FILES[@]}"; do
-            FILE=$(echo "$FILE" | xargs)
-            echo "📝 Updating $FILE..."
+          echo "📝 Updating ${{ inputs.manifest_file }}..."
 
-            if [ -n "${{ inputs.build_version }}" ]; then
-              sed -i 's/build\.version: "[^"]*"/build.version: "${{ inputs.build_version }}"/g' "$FILE"
-              echo "  ✅ build.version → ${{ inputs.build_version }}"
-            fi
+          if [ -n "${{ inputs.build_version }}" ]; then
+            sed -i 's/build\.version: "[^"]*"/build.version: "${{ inputs.build_version }}"/g' "${{ inputs.manifest_file }}"
+            echo "  ✅ build.version → ${{ inputs.build_version }}"
+          fi
 
-            if [ -n "${{ inputs.build_number }}" ]; then
-              sed -i 's/build\.number: "[^"]*"/build.number: "${{ inputs.build_number }}"/g' "$FILE"
-              echo "  ✅ build.number  → ${{ inputs.build_number }}"
-            fi
+          if [ -n "${{ inputs.build_number }}" ]; then
+            sed -i 's/build\.number: "[^"]*"/build.number: "${{ inputs.build_number }}"/g' "${{ inputs.manifest_file }}"
+            echo "  ✅ build.number  → ${{ inputs.build_number }}"
+          fi
 
-            if [ -n "${{ inputs.build_date }}" ]; then
-              sed -i 's/build\.date: "[^"]*"/build.date: "${{ inputs.build_date }}"/g' "$FILE"
-              echo "  ✅ build.date    → ${{ inputs.build_date }}"
-            fi
-          done
+          if [ -n "${{ inputs.build_date }}" ]; then
+            sed -i 's/build\.date: "[^"]*"/build.date: "${{ inputs.build_date }}"/g' "${{ inputs.manifest_file }}"
+            echo "  ✅ build.date    → ${{ inputs.build_date }}"
+          fi
 
       - name: Show updated values
         run: |
-          echo "📊 Updated annotation values:"
+          echo "📊 Updated values in ${{ inputs.manifest_file }}:"
           echo "════════════════════════════════════"
-          IFS=',' read -ra FILES <<< "${{ inputs.manifest_files }}"
-          for FILE in "${FILES[@]}"; do
-            FILE=$(echo "$FILE" | xargs)
-            echo ""
-            echo "📄 File: $FILE"
-            echo "──────────────────────────────────"
-            echo -n "  build.version : "
-            grep -oP 'build\.version:\s*"\K[^"]+' "$FILE" || echo "(not found)"
-            echo -n "  build.number  : "
-            grep -oP 'build\.number:\s*"\K[^"]+' "$FILE" || echo "(not found)"
-            echo -n "  build.date    : "
-            grep -oP 'build\.date:\s*"\K[^"]+' "$FILE" || echo "(not found)"
-          done
-          echo ""
+          echo -n "  build.version : "
+          grep -oP 'build\.version:\s*"\K[^"]+' "${{ inputs.manifest_file }}" || echo "(not found)"
+          echo -n "  build.number  : "
+          grep -oP 'build\.number:\s*"\K[^"]+' "${{ inputs.manifest_file }}" || echo "(not found)"
+          echo -n "  build.date    : "
+          grep -oP 'build\.date:\s*"\K[^"]+' "${{ inputs.manifest_file }}" || echo "(not found)"
           echo "════════════════════════════════════"
 
       - name: Create Pull Request
@@ -140,8 +119,8 @@ jobs:
           else
             SUMMARY=""
             [ -n "${{ inputs.build_version }}" ] && SUMMARY="${SUMMARY}ver-${{ inputs.build_version }}"
-            [ -n "${{ inputs.build_number }}" ] && SUMMARY="${SUMMARY}${SUMMARY:+-}num-${{ inputs.build_number }}"
-            [ -n "${{ inputs.build_date }}" ]   && SUMMARY="${SUMMARY}${SUMMARY:+-}date-${{ inputs.build_date }}"
+            [ -n "${{ inputs.build_number }}" ]  && SUMMARY="${SUMMARY}${SUMMARY:+-}num-${{ inputs.build_number }}"
+            [ -n "${{ inputs.build_date }}" ]    && SUMMARY="${SUMMARY}${SUMMARY:+-}date-${{ inputs.build_date }}"
             BASE_BRANCH="chore/update-manifest-${SUMMARY}"
           fi
 
@@ -154,35 +133,20 @@ jobs:
           echo "Using branch name: $BRANCH_NAME"
           git checkout -b "$BRANCH_NAME"
 
-          # Stage all changed manifest files
-          IFS=',' read -ra FILES <<< "${{ inputs.manifest_files }}"
-          for FILE in "${FILES[@]}"; do
-            FILE=$(echo "$FILE" | xargs)
-            git add "$FILE"
-          done
-
+          git add "${{ inputs.manifest_file }}"
           git commit -m "${{ inputs.commit_message }}"
           git push origin "$BRANCH_NAME"
 
-          # Build PR body
           CHANGES=""
           [ -n "${{ inputs.build_version }}" ] && CHANGES="${CHANGES}- **build.version** → \`${{ inputs.build_version }}\`\n"
           [ -n "${{ inputs.build_number }}" ]  && CHANGES="${CHANGES}- **build.number** → \`${{ inputs.build_number }}\`\n"
           [ -n "${{ inputs.build_date }}" ]    && CHANGES="${CHANGES}- **build.date** → \`${{ inputs.build_date }}\`\n"
 
-          FILES_LIST=""
-          IFS=',' read -ra FILES <<< "${{ inputs.manifest_files }}"
-          for FILE in "${FILES[@]}"; do
-            FILE=$(echo "$FILE" | xargs)
-            FILES_LIST="${FILES_LIST}- \`${FILE}\`\n"
-          done
-
           gh pr create \
             --title "📋 ${{ inputs.commit_message }}" \
-            --body "$(printf "**Automated Manifest Update**\n\n**Changes:**\n${CHANGES}\n**Files Updated:**\n${FILES_LIST}\nThis PR was automatically created by the manifest update workflow.\n\n✅ Please review and merge if approved.")" \
+            --body "$(printf "**Automated Manifest Update**\n\n**Changes:**\n${CHANGES}\n**File Updated:** \`${{ inputs.manifest_file }}\`\n\nThis PR was automatically created by the manifest update workflow.\n\n✅ Please review and merge if approved.")" \
             --base main \
             --head "$BRANCH_NAME"
 
       - name: Success
-        run: |
-          echo "🎉 Workflow completed successfully! PR has been created."
+        run: echo "🎉 Workflow completed! PR has been created."
