@@ -20,6 +20,14 @@ on:
         required: false
         type: string
         default: 'manifest.yaml'
+      commit_message:
+        description: 'Commit message for this update (required)'
+        required: true
+        type: string
+      branch_name:
+        description: 'Custom branch name (optional, auto-generated if left empty)'
+        required: false
+        type: string
 
 env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
@@ -126,13 +134,17 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
 
-          # Build a short summary for branch name
-          SUMMARY=""
-          [ -n "${{ inputs.build_version }}" ] && SUMMARY="${SUMMARY}ver-${{ inputs.build_version }}"
-          [ -n "${{ inputs.build_number }}" ] && SUMMARY="${SUMMARY}${SUMMARY:+-}num-${{ inputs.build_number }}"
-          [ -n "${{ inputs.build_date }}" ]   && SUMMARY="${SUMMARY}${SUMMARY:+-}date-${{ inputs.build_date }}"
+          # Determine branch name: use custom input or auto-generate
+          if [ -n "${{ inputs.branch_name }}" ]; then
+            BASE_BRANCH="${{ inputs.branch_name }}"
+          else
+            SUMMARY=""
+            [ -n "${{ inputs.build_version }}" ] && SUMMARY="${SUMMARY}ver-${{ inputs.build_version }}"
+            [ -n "${{ inputs.build_number }}" ] && SUMMARY="${SUMMARY}${SUMMARY:+-}num-${{ inputs.build_number }}"
+            [ -n "${{ inputs.build_date }}" ]   && SUMMARY="${SUMMARY}${SUMMARY:+-}date-${{ inputs.build_date }}"
+            BASE_BRANCH="chore/update-manifest-${SUMMARY}"
+          fi
 
-          BASE_BRANCH="chore/update-manifest-${SUMMARY}"
           BRANCH_NAME="$BASE_BRANCH"
           COUNTER=1
           while git ls-remote --exit-code --heads origin "$BRANCH_NAME" > /dev/null 2>&1; do
@@ -149,7 +161,7 @@ jobs:
             git add "$FILE"
           done
 
-          git commit -m "chore: update manifest annotations (${SUMMARY})"
+          git commit -m "${{ inputs.commit_message }}"
           git push origin "$BRANCH_NAME"
 
           # Build PR body
@@ -166,7 +178,7 @@ jobs:
           done
 
           gh pr create \
-            --title "📋 Update manifest annotations: ${SUMMARY}" \
+            --title "📋 ${{ inputs.commit_message }}" \
             --body "$(printf "**Automated Manifest Update**\n\n**Changes:**\n${CHANGES}\n**Files Updated:**\n${FILES_LIST}\nThis PR was automatically created by the manifest update workflow.\n\n✅ Please review and merge if approved.")" \
             --base main \
             --head "$BRANCH_NAME"
