@@ -1,0 +1,48 @@
+name: Show Current Manifest Values
+
+on:
+  workflow_dispatch:
+    inputs:
+      manifest_files:
+        description: 'Manifest files to inspect, comma-separated (e.g. manifest.yaml,prod/manifest.yaml)'
+        required: false
+        type: string
+        default: 'manifest.yaml'
+
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+
+jobs:
+  show-values:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Show current annotation values
+        run: |
+          echo "📋 Current annotation values in manifest file(s):"
+          echo "════════════════════════════════════════════════"
+          IFS=',' read -ra FILES <<< "${{ inputs.manifest_files }}"
+          for FILE in "${FILES[@]}"; do
+            FILE=$(echo "$FILE" | xargs)
+            if [ ! -f "$FILE" ]; then
+              echo "❌ File not found: $FILE"
+              continue
+            fi
+            echo ""
+            echo "📄 File: $FILE"
+            echo "────────────────────────────────────────────────"
+            echo -n "  build.version : "
+            grep -oP 'build\.version:\s*"\K[^"]+' "$FILE" || echo "(not found)"
+            echo -n "  build.number  : "
+            grep -oP 'build\.number:\s*"\K[^"]+' "$FILE" || echo "(not found)"
+            echo -n "  build.date    : "
+            grep -oP 'build\.date:\s*"\K[^"]+' "$FILE" || echo "(not found)"
+            echo ""
+            echo "  👉 Copy these values before running 'Update Manifest Annotations'"
+          done
+          echo ""
+          echo "════════════════════════════════════════════════"
+          echo "✅ Run 'Update Manifest Annotations' workflow to make changes."
