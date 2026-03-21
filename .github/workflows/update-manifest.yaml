@@ -91,8 +91,8 @@ jobs:
           git add ${{ inputs.manifest_file }}
           git commit -m "chore: update ${{ inputs.annotation_key }} to ${{ inputs.annotation_value }}"
           
-          # Push branch
-          git push origin "$BRANCH_NAME"
+          # Push branch (force to overwrite if branch already exists from a previous run)
+          git push origin "$BRANCH_NAME" --force
           
           # Create PR
           gh pr create \
