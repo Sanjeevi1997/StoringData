@@ -15,16 +15,21 @@ on:
         description: 'New build.date in YYYY-MM-DD format (leave empty to skip)'
         required: false
         type: string
-      manifest_file:
-        description: 'Select the manifest file to update'
-        required: true
-        type: choice
-        options:
-          - manifest.yaml
-          - manifest_SIT.yaml
-          # Add new manifest files below as they are created
-          # - manifest_UAT.yaml
-          # - manifest_PROD.yaml
+      # ── File selection (tick all that apply) ──────────────────────────────
+      file_manifest:
+        description: 'Update manifest.yaml'
+        type: boolean
+        default: false
+      file_manifest_SIT:
+        description: 'Update manifest_SIT.yaml'
+        type: boolean
+        default: false
+      # Add new manifest files here as boolean inputs when created:
+      # file_manifest_UAT:
+      #   description: 'Update manifest_UAT.yaml'
+      #   type: boolean
+      #   default: false
+      # ─────────────────────────────────────────────────────────────────────
       commit_message:
         description: 'Commit message for this update (required)'
         required: true
@@ -42,9 +47,9 @@ permissions:
   pull-requests: write
 
 jobs:
-  update-manifest:
+  # ── Job 1: Show current values as a Job Summary ──────────────────────────
+  show-current-values:
     runs-on: ubuntu-latest
-
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
@@ -55,56 +60,70 @@ jobs:
             echo "❌ At least one of build_version, build_number, or build_date must be provided"
             exit 1
           fi
-
-          if [ ! -f "${{ inputs.manifest_file }}" ]; then
-            echo "❌ File not found: ${{ inputs.manifest_file }}"
+          if [ "${{ inputs.file_manifest }}" == "false" ] && [ "${{ inputs.file_manifest_SIT }}" == "false" ]; then
+            echo "❌ At least one manifest file must be selected"
             exit 1
           fi
-
           echo "✅ Validation passed"
 
-      - name: Show existing values
+      - name: Show current values in Job Summary
         run: |
-          echo "📋 Current values in ${{ inputs.manifest_file }}:"
-          echo "════════════════════════════════════"
-          echo -n "  build.version : "
-          grep -oP 'build\.version:\s*"\K[^"]+' "${{ inputs.manifest_file }}" || echo "(not found)"
-          echo -n "  build.number  : "
-          grep -oP 'build\.number:\s*"\K[^"]+' "${{ inputs.manifest_file }}" || echo "(not found)"
-          echo -n "  build.date    : "
-          grep -oP 'build\.date:\s*"\K[^"]+' "${{ inputs.manifest_file }}" || echo "(not found)"
-          echo "════════════════════════════════════"
+          echo "## 📋 Current Manifest Values" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          echo "### Files selected for update:" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+
+          show_file() {
+            local FILE=$1
+            if [ ! -f "$FILE" ]; then
+              echo "- ❌ **$FILE** not found" >> $GITHUB_STEP_SUMMARY
+              return
+            fi
+            VERSION=$(grep -oP 'build\.version:\s*"\K[^"]+' "$FILE" || echo "not found")
+            NUMBER=$(grep -oP 'build\.number:\s*"\K[^"]+' "$FILE" || echo "not found")
+            DATE=$(grep -oP 'build\.date:\s*"\K[^"]+' "$FILE" || echo "not found")
+            echo "### 📄 $FILE" >> $GITHUB_STEP_SUMMARY
+            echo "| Annotation | Current Value | New Value |" >> $GITHUB_STEP_SUMMARY
+            echo "|---|---|---|" >> $GITHUB_STEP_SUMMARY
+            echo "| build.version | \`$VERSION\` | ${{ inputs.build_version != '' && inputs.build_version || '_(no change)_' }} |" >> $GITHUB_STEP_SUMMARY
+            echo "| build.number  | \`$NUMBER\` | ${{ inputs.build_number != '' && inputs.build_number || '_(no change)_' }} |" >> $GITHUB_STEP_SUMMARY
+            echo "| build.date    | \`$DATE\` | ${{ inputs.build_date != '' && inputs.build_date || '_(no change)_' }} |" >> $GITHUB_STEP_SUMMARY
+            echo "" >> $GITHUB_STEP_SUMMARY
+          }
+
+          [ "${{ inputs.file_manifest }}" == "true" ]     && show_file "manifest.yaml"
+          [ "${{ inputs.file_manifest_SIT }}" == "true" ] && show_file "manifest_SIT.yaml"
+
+  # ── Job 2: Update files and create PR ────────────────────────────────────
+  update-and-create-pr:
+    runs-on: ubuntu-latest
+    needs: show-current-values
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
 
       - name: Update manifest annotations
         run: |
-          echo "📝 Updating ${{ inputs.manifest_file }}..."
+          update_file() {
+            local FILE=$1
+            echo "📝 Updating $FILE..."
+            if [ -n "${{ inputs.build_version }}" ]; then
+              sed -i 's/build\.version: "[^"]*"/build.version: "${{ inputs.build_version }}"/g' "$FILE"
+              echo "  ✅ build.version → ${{ inputs.build_version }}"
+            fi
+            if [ -n "${{ inputs.build_number }}" ]; then
+              sed -i 's/build\.number: "[^"]*"/build.number: "${{ inputs.build_number }}"/g' "$FILE"
+              echo "  ✅ build.number  → ${{ inputs.build_number }}"
+            fi
+            if [ -n "${{ inputs.build_date }}" ]; then
+              sed -i 's/build\.date: "[^"]*"/build.date: "${{ inputs.build_date }}"/g' "$FILE"
+              echo "  ✅ build.date    → ${{ inputs.build_date }}"
+            fi
+          }
 
-          if [ -n "${{ inputs.build_version }}" ]; then
-            sed -i 's/build\.version: "[^"]*"/build.version: "${{ inputs.build_version }}"/g' "${{ inputs.manifest_file }}"
-            echo "  ✅ build.version → ${{ inputs.build_version }}"
-          fi
-
-          if [ -n "${{ inputs.build_number }}" ]; then
-            sed -i 's/build\.number: "[^"]*"/build.number: "${{ inputs.build_number }}"/g' "${{ inputs.manifest_file }}"
-            echo "  ✅ build.number  → ${{ inputs.build_number }}"
-          fi
-
-          if [ -n "${{ inputs.build_date }}" ]; then
-            sed -i 's/build\.date: "[^"]*"/build.date: "${{ inputs.build_date }}"/g' "${{ inputs.manifest_file }}"
-            echo "  ✅ build.date    → ${{ inputs.build_date }}"
-          fi
-
-      - name: Show updated values
-        run: |
-          echo "📊 Updated values in ${{ inputs.manifest_file }}:"
-          echo "════════════════════════════════════"
-          echo -n "  build.version : "
-          grep -oP 'build\.version:\s*"\K[^"]+' "${{ inputs.manifest_file }}" || echo "(not found)"
-          echo -n "  build.number  : "
-          grep -oP 'build\.number:\s*"\K[^"]+' "${{ inputs.manifest_file }}" || echo "(not found)"
-          echo -n "  build.date    : "
-          grep -oP 'build\.date:\s*"\K[^"]+' "${{ inputs.manifest_file }}" || echo "(not found)"
-          echo "════════════════════════════════════"
+          [ "${{ inputs.file_manifest }}" == "true" ]     && update_file "manifest.yaml"
+          [ "${{ inputs.file_manifest_SIT }}" == "true" ] && update_file "manifest_SIT.yaml"
 
       - name: Create Pull Request
         env:
@@ -113,7 +132,6 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
 
-          # Determine branch name: use custom input or auto-generate
           if [ -n "${{ inputs.branch_name }}" ]; then
             BASE_BRANCH="${{ inputs.branch_name }}"
           else
@@ -133,7 +151,9 @@ jobs:
           echo "Using branch name: $BRANCH_NAME"
           git checkout -b "$BRANCH_NAME"
 
-          git add "${{ inputs.manifest_file }}"
+          [ "${{ inputs.file_manifest }}" == "true" ]     && git add "manifest.yaml"
+          [ "${{ inputs.file_manifest_SIT }}" == "true" ] && git add "manifest_SIT.yaml"
+
           git commit -m "${{ inputs.commit_message }}"
           git push origin "$BRANCH_NAME"
 
@@ -142,9 +162,13 @@ jobs:
           [ -n "${{ inputs.build_number }}" ]  && CHANGES="${CHANGES}- **build.number** → \`${{ inputs.build_number }}\`\n"
           [ -n "${{ inputs.build_date }}" ]    && CHANGES="${CHANGES}- **build.date** → \`${{ inputs.build_date }}\`\n"
 
+          FILES_LIST=""
+          [ "${{ inputs.file_manifest }}" == "true" ]     && FILES_LIST="${FILES_LIST}- \`manifest.yaml\`\n"
+          [ "${{ inputs.file_manifest_SIT }}" == "true" ] && FILES_LIST="${FILES_LIST}- \`manifest_SIT.yaml\`\n"
+
           gh pr create \
             --title "📋 ${{ inputs.commit_message }}" \
-            --body "$(printf "**Automated Manifest Update**\n\n**Changes:**\n${CHANGES}\n**File Updated:** \`${{ inputs.manifest_file }}\`\n\nThis PR was automatically created by the manifest update workflow.\n\n✅ Please review and merge if approved.")" \
+            --body "$(printf "**Automated Manifest Update**\n\n**Changes:**\n${CHANGES}\n**Files Updated:**\n${FILES_LIST}\nThis PR was automatically created by the manifest update workflow.\n\n✅ Please review and merge if approved.")" \
             --base main \
             --head "$BRANCH_NAME"
 
